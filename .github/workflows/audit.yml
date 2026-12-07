@@ -1,9 +1,9 @@
-# Checks for the contribution audit, see doc/audit/AUDIT.md.
-# Lives on the `audit` branch only; it is not meant to be sent upstream as is.
+# Extra checks on top of test.yml; not meant to be sent upstream as is.
+# Runs on pushes to the `ci-checks` branch.
 name: audit
 on:
   push:
-    branches: [audit]
+    branches: [ci-checks]
   workflow_dispatch:
 
 permissions:

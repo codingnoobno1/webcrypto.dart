@@ -2,4 +2,4 @@ tags:
   browser-interop:
   sanitizer:
   audit-defect:
-    skip: "Known defect, see doc/audit/AUDIT.md. Use --run-skipped."
+    skip: "Known defect. Use --run-skipped."

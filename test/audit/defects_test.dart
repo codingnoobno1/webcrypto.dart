@@ -1,4 +1,4 @@
-// Reproductions for the confirmed findings in doc/audit/AUDIT.md.
+// Reproductions for confirmed findings.
 //
 // Every test states the EXPECTED behaviour, so it fails until the defect is
 // fixed. The `audit-defect` tag is skipped by default (see dart_test.yaml).

@@ -1,5 +1,5 @@
 // Behaviour that is correct today but that the existing suite does not check.
-// See findings F4 and F9 in doc/audit/AUDIT.md.
+// Covers findings F4 and F9.
 @TestOn('vm || chrome')
 library;
 

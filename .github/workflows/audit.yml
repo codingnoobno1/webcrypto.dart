@@ -1,0 +1,79 @@
+# Checks for the contribution audit, see doc/audit/AUDIT.md.
+# Lives on the `audit` branch only; it is not meant to be sent upstream as is.
+name: audit
+on:
+  push:
+    branches: [audit]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Format, analyze, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - run: dart pub get --no-example
+      - run: dart format --output none --set-exit-if-changed lib test tool
+      - run: dart analyze --fatal-warnings lib test tool
+      - run: xvfb-run dart test --exclude-tags 'browser-interop || sanitizer' -p vm,chrome -c dart2js,dart2wasm
+
+  aot:
+    name: AOT tree-shaking (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - run: dart pub get --no-example
+      - run: dart build cli -t tool/audit/aot_smoke.dart -o build/aot_smoke
+      - run: build/aot_smoke/bundle/bin/aot_smoke
+        shell: bash
+      # package:boring silently bundles the full library if linking fails.
+      - name: Check that tree-shaking happened
+        shell: bash
+        run: |
+          grep -rqa --exclude='*.dill' 'boring: keeping the [0-9][0-9]* functions' .dart_tool/hooks_runner
+          ! grep -rqa --exclude='*.dill' 'boring: linking failed' .dart_tool/hooks_runner
+
+  defects:
+    name: Known defects (${{ matrix.platform }}, informational)
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [vm, chrome]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - run: dart pub get --no-example
+      # Expected to fail until the findings are fixed.
+      - run: xvfb-run dart test -t audit-defect --run-skipped -p ${{ matrix.platform }} test/audit/defects_test.dart
+        continue-on-error: true
+
+  arm32:
+    name: 32-bit ARM smoke (experimental)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Not yet proven to work, so it must not turn the run red.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
+      - run: sudo apt-get update -y && sudo apt-get install -y qemu-user gcc-arm-linux-gnueabihf
+      - run: dart pub get --no-example
+      - run: dart build cli --target-os linux --target-arch arm -t tool/audit/aot_smoke.dart -o build/aot_arm
+      - run: qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib build/aot_arm/bundle/bin/aot_smoke

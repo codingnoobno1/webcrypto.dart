@@ -74,17 +74,27 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1.8.1
       - run: sudo apt-get update -y && sudo apt-get install -y qemu-user cmake ninja-build gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf
-      # package:boring has no prebuilt library for linux-arm.
-      - name: Build BoringSSL from source
-        run: |
-          cat >> pubspec.yaml <<'EOF'
-
-          hooks:
-            user_defines:
-              boring:
-                buildMode: checkout
-          EOF
       - run: dart pub get --no-example
+      # package:boring has no prebuilt library for linux-arm, and its
+      # `checkout` mode cannot target it, so compile it here and pass it in.
+      - name: Compile BoringSSL for linux-arm
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/cmake.log"
+          exec > >(tee "$log") 2>&1
+          trap 'sleep 1; echo "::error::$(grep -iE -A3 "error" "$log" | head -c 3000 | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}")"' ERR
+          src=$(find "$HOME/.pub-cache/hosted/pub.dev" -maxdepth 1 -name 'boring-*' | sort -V | tail -1)/src
+          cmake -S "$src" -B "$RUNNER_TEMP/bssl" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++ \
+            -DCMAKE_ASM_COMPILER=arm-linux-gnueabihf-gcc \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/bssl/install"
+          cmake --build "$RUNNER_TEMP/bssl" --target install
+          printf '%s\n' '' 'hooks:' '  user_defines:' '    boring:' \
+            '      buildMode: local' \
+            "      localPath: $RUNNER_TEMP/bssl/install/libbssl_dart.so" >> pubspec.yaml
+          dart pub get --no-example
       # On failure, repeat the end of the log as an annotation.
       - name: Build for linux-arm
         shell: bash
@@ -93,4 +103,10 @@ jobs:
           msg=$(grep -iE -A2 'error|fail|not found|unsupported' build.log | head -c 3000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error::$msg"
           exit 1
-      - run: qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib build/aot_arm/bundle/bin/aot_smoke
+      - name: Run under QEMU
+        shell: bash
+        run: |
+          qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib build/aot_arm/bundle/bin/aot_smoke 2>&1 | tee run.log && exit 0
+          msg=$(tail -c 3000 run.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error::$msg"
+          exit 1

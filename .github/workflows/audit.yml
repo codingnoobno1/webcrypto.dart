@@ -85,5 +85,12 @@ jobs:
                 buildMode: checkout
           EOF
       - run: dart pub get --no-example
-      - run: dart build cli --target-os linux --target-arch arm -t tool/audit/aot_smoke.dart -o build/aot_arm
+      # On failure, repeat the end of the log as an annotation.
+      - name: Build for linux-arm
+        shell: bash
+        run: |
+          dart build cli --target-os linux --target-arch arm -t tool/audit/aot_smoke.dart -o build/aot_arm 2>&1 | tee build.log && exit 0
+          msg=$(grep -iE -A2 'error|fail|not found|unsupported' build.log | head -c 3000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error::$msg"
+          exit 1
       - run: qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib build/aot_arm/bundle/bin/aot_smoke

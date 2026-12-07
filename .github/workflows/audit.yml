@@ -67,7 +67,8 @@ jobs:
   arm32:
     name: 32-bit ARM smoke (experimental)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # apt-get alone has taken 28 minutes on a slow mirror.
+    timeout-minutes: 60
     # Not yet proven to work, so it must not turn the run red.
     continue-on-error: true
     steps:

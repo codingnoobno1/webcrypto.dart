@@ -104,6 +104,11 @@ jobs:
           msg=$(grep -iE -A2 'error|fail|not found|unsupported' build.log | head -c 3000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error::$msg"
           exit 1
+      - name: Report what was built
+        shell: bash
+        run: |
+          msg=$(find build/aot_arm -type f -exec file {} + | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice::$msg"
       - name: Run under QEMU
         shell: bash
         run: |

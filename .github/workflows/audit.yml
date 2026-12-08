@@ -104,15 +104,24 @@ jobs:
           msg=$(grep -iE -A2 'error|fail|not found|unsupported' build.log | head -c 3000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error::$msg"
           exit 1
-      - name: Report what was built
+      # `dart build cli` (3.14.2) emits an x86-64 launcher in bundle/bin even
+      # for linux-arm, so run the ARM snapshot with the ARM runtime instead.
+      - name: Fetch the ARM Dart runtime
         shell: bash
         run: |
-          msg=$(find build/aot_arm -type f -exec file {} + | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::notice::$msg"
+          version=$(dart --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          url=https://storage.googleapis.com/dart-archive/channels/stable/release/$version/sdk/dartsdk-linux-arm-release.zip
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "$url"
+          curl -fsSL "$url.sha256sum" | sha256sum -c -
+          unzip -q dartsdk-linux-arm-release.zip -d arm
       - name: Run under QEMU
         shell: bash
         run: |
-          qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib build/aot_arm/bundle/bin/aot_smoke 2>&1 | tee run.log && exit 0
+          runtime="$RUNNER_TEMP/arm/dart-sdk/bin/dartaotruntime"
+          if qemu-arm -L /usr/arm-linux-gnueabihf -E LD_LIBRARY_PATH=build/aot_arm/bundle/lib \
+            "$runtime" build/aot_arm/bundle/lib/libdartaotaot_smoke.so 2>&1 | tee run.log
+          then level=notice; else level=error; fi
           msg=$(tail -c 3000 run.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
-          echo "::error::$msg"
-          exit 1
+          echo "::$level::$msg"
+          [ "$level" = notice ]

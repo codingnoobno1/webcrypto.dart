@@ -287,7 +287,9 @@ final class _EcdsaPublicKeyImpl implements EcdsaPublicKeyImpl {
     // Convert to DER signature
     final sig = _convertEcdsaWebCryptoSignatureToDerSignature(_key, signature);
     if (sig == null) {
-      // If signature format is invalid we fail verification
+      // If signature format is invalid we fail verification, but we still
+      // consume the stream so that its errors are reported.
+      await data.drain<void>();
       return false;
     }
 

@@ -1,3 +1,7 @@
+# 0.6.4-wip
+* Fixed native ECDSA `verifyStream` to consume the data stream, and report its
+  errors, when the signature has the wrong length.
+
 # 0.6.3
 * Switched native platforms to use `package:boring` (`^0.5.0`, requiring Dart
   `^3.13.3`) for BoringSSL native assets and FFI bindings instead of vendoring
